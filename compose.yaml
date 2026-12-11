@@ -1,0 +1,43 @@
+name: weblab-fleet
+services:
+  web-server:
+    build: ./web-server
+    volumes:
+      - weblogs:/var/log/weblab
+    ports:
+      - '127.0.0.1:8080:80'
+    networks: [web]
+    mem_limit: 512m
+    healthcheck:
+      test: ['CMD-SHELL','curl -fsS http://localhost/health >/dev/null']
+      interval: 10s
+      timeout: 3s
+      retries: 20
+  elastic-agent:
+    image: docker.elastic.co/elastic-agent/elastic-agent:9.5.7
+    user: root
+    restart: unless-stopped
+    environment:
+      FLEET_ENROLL: '1'
+      FLEET_URL: '${FLEET_URL:?set FLEET_URL in .env}'
+      FLEET_ENROLLMENT_TOKEN: '${FLEET_ENROLLMENT_TOKEN:?set FLEET_ENROLLMENT_TOKEN in .env}'
+      STATE_PATH: /state
+    volumes:
+      - weblogs:/logs:ro
+      - agentdata:/state
+    networks: [collector]
+    depends_on:
+      web-server: {condition: service_healthy}
+  test-client:
+    build: ./test-client
+    networks: [web]
+    mem_limit: 128m
+    command: ['sleep','infinity']
+    depends_on:
+      web-server: {condition: service_healthy}
+networks:
+  web: {}
+  collector: {}
+volumes:
+  weblogs: {}
+  agentdata: {}
